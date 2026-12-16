@@ -7,6 +7,8 @@ import java.time.Duration;
 import tools.jackson.databind.ObjectMapper;
 import java.util.Map;
 import java.util.List;
+import java.util.Set;
+import java.util.Objects;
 import tools.jackson.databind.JsonNode;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +24,7 @@ public class AlpacaWebSocketClient {
     private static final String URL = "wss://stream.data.alpaca.markets/v2/iex";
     private final String apiKey;
     private final String apiSecret;
+    private final Set<String> symbols;
     private final PartitionedEventQueue queue;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -34,13 +37,20 @@ public class AlpacaWebSocketClient {
     public AlpacaWebSocketClient(
             PartitionedEventQueue queue,
             MarketMetrics metrics,
-            StaleFeedDetector staleFeedDetector) {
+            StaleFeedDetector staleFeedDetector,
+            Set<String> symbols) {
         this.queue = queue;
         this.metrics = metrics;
         this.apiKey = System.getenv("ALPACA_API_KEY");
         this.apiSecret = System.getenv("ALPACA_API_SECRET");
         this.staleFeedDetector = staleFeedDetector;
+        this.symbols = Set.copyOf(
+                Objects.requireNonNull(symbols));
 
+        if (this.symbols.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "At least one stock symbol is required");
+        }
         if (apiKey == null || apiKey.isBlank()
                 || apiSecret == null || apiSecret.isBlank()) {
             throw new IllegalStateException(
@@ -120,8 +130,7 @@ public class AlpacaWebSocketClient {
         return objectMapper.writeValueAsString(
                 Map.of(
                         "action", "subscribe",
-                        "trades", List.of(
-                                "AAPL", "NVDA", "MSFT", "GS", "JPM")));
+                        "trades", symbols));
     }
 
     private void handleMessage(

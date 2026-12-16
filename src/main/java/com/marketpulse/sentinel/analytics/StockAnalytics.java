@@ -4,6 +4,7 @@ import com.marketpulse.sentinel.model.MarketEvent;
 import com.marketpulse.sentinel.model.Candle;
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.time.Instant;
 
 public class StockAnalytics {
 
@@ -11,18 +12,14 @@ public class StockAnalytics {
     private final MovingAverage sma50 = new MovingAverage(50);
     private final MovingAverage sma200 = new MovingAverage(200);
 
-    private final VolumeWeightedAveragePrice vwap =
-            new VolumeWeightedAveragePrice();
+    private final VolumeWeightedAveragePrice vwap = new VolumeWeightedAveragePrice();
 
-    private final CandleAggregator candleAggregator =
-            new CandleAggregator();
+    private final CandleAggregator candleAggregator = new CandleAggregator();
 
-    private final RollingVolatility volatility =
-            new RollingVolatility(100);
+    private final RollingVolatility volatility = new RollingVolatility(100);
 
     // NEW: Rolling price range
-    private final RollingPriceRange priceRange =
-            new RollingPriceRange(100);
+    private final RollingPriceRange priceRange = new RollingPriceRange(100);
 
     private BigDecimal lastPrice;
     private long tradeCount;
@@ -46,6 +43,26 @@ public class StockAnalytics {
 
         return candleAggregator.update(event);
     }
+
+    public AnalyticsSnapshot createSnapshot(MarketEvent event) {
+
+    return new AnalyticsSnapshot(
+            event.symbol(),
+            getLastPrice(),
+            getTradeCount(),
+            getSma20(),
+            getSma50(),
+            getSma200(),
+            getVwap(),
+            getTotalVolume(),
+            getVolatility(),
+            getRollingHigh(),
+            getRollingLow(),
+            getPriceRange(),
+            event.eventTime(),
+            Instant.now()
+    );
+}
 
     public BigDecimal getLastPrice() {
         return lastPrice;

@@ -13,6 +13,8 @@ import com.marketpulse.sentinel.anomaly.MarketAnomaly;
 import com.marketpulse.sentinel.metrics.AnomalyMetrics;
 import com.marketpulse.sentinel.incident.IncidentRecorder;
 import com.marketpulse.sentinel.incident.MarketIncident;
+import com.marketpulse.sentinel.analytics.AnalyticsRegistry;
+import com.marketpulse.sentinel.analytics.AnalyticsSnapshot;
 
 import java.time.Instant;
 import java.util.function.Consumer;
@@ -25,12 +27,63 @@ public class MarketEventConsumer implements Runnable {
     private final PersistenceQueue persistenceQueue;
     private final PersistenceMetrics persistenceMetrics;
     private final AnomalyDetectionEngine anomalyEngine;
-
+    private final AnalyticsRegistry analyticsRegistry;
     private final AnomalyMetrics anomalyMetrics;
     private final IncidentRecorder incidentRecorder;
 
     private final Consumer<MarketIncident> completedIncidentHandler;
 
+    // Primary constructor
+    public MarketEventConsumer(
+            MarketEventQueue queue,
+            MarketMetrics metrics,
+            PersistenceQueue persistenceQueue,
+            PersistenceMetrics persistenceMetrics,
+            AnomalyDetectionEngine anomalyEngine,
+            AnomalyMetrics anomalyMetrics,
+            IncidentRecorder incidentRecorder,
+            Consumer<MarketIncident> completedIncidentHandler,
+            AnalyticsRegistry analyticsRegistry) {
+
+        this.queue = queue;
+        this.metrics = metrics;
+        this.persistenceQueue = persistenceQueue;
+        this.persistenceMetrics = persistenceMetrics;
+
+        this.anomalyEngine = java.util.Objects.requireNonNull(anomalyEngine);
+
+        this.anomalyMetrics = anomalyMetrics;
+        this.incidentRecorder = incidentRecorder;
+        this.completedIncidentHandler = completedIncidentHandler;
+
+        this.analyticsRegistry = java.util.Objects.requireNonNull(analyticsRegistry);
+    }
+
+    // Compatibility constructor for existing runtime
+    public MarketEventConsumer(
+            MarketEventQueue queue,
+            MarketMetrics metrics,
+            PersistenceQueue persistenceQueue,
+            PersistenceMetrics persistenceMetrics,
+            FeedHealthMonitor healthMonitor,
+            AnomalyMetrics anomalyMetrics,
+            IncidentRecorder incidentRecorder,
+            Consumer<MarketIncident> completedIncidentHandler,
+            AnalyticsRegistry analyticsRegistry) {
+
+        this(
+                queue,
+                metrics,
+                persistenceQueue,
+                persistenceMetrics,
+                new AnomalyDetectionEngine(healthMonitor),
+                anomalyMetrics,
+                incidentRecorder,
+                completedIncidentHandler,
+                analyticsRegistry);
+    }
+
+    // Compatibility constructor for existing tests
     public MarketEventConsumer(
             MarketEventQueue queue,
             MarketMetrics metrics,
@@ -41,19 +94,16 @@ public class MarketEventConsumer implements Runnable {
             IncidentRecorder incidentRecorder,
             Consumer<MarketIncident> completedIncidentHandler) {
 
-        this.queue = queue;
-        this.metrics = metrics;
-
-        this.persistenceQueue = persistenceQueue;
-        this.persistenceMetrics = persistenceMetrics;
-
-        this.anomalyEngine = new AnomalyDetectionEngine(healthMonitor);
-
-        this.anomalyMetrics = anomalyMetrics;
-
-        this.incidentRecorder = incidentRecorder;
-
-        this.completedIncidentHandler = completedIncidentHandler;
+        this(
+                queue,
+                metrics,
+                persistenceQueue,
+                persistenceMetrics,
+                healthMonitor,
+                anomalyMetrics,
+                incidentRecorder,
+                completedIncidentHandler,
+                new AnalyticsRegistry());
     }
 
     @Override
@@ -132,6 +182,9 @@ public class MarketEventConsumer implements Runnable {
     private void process(MarketEvent event) {
 
         StockAnalytics analytics = analyticsEngine.process(event);
+        AnalyticsSnapshot snapshot = analytics.createSnapshot(event);
+
+        analyticsRegistry.publish(snapshot);
 
         System.out.println(
                 Thread.currentThread().getName()
@@ -148,4 +201,5 @@ public class MarketEventConsumer implements Runnable {
                         + " | Rolling Low: " + analytics.getRollingLow()
                         + " | Range: " + analytics.getPriceRange());
     }
+
 }
