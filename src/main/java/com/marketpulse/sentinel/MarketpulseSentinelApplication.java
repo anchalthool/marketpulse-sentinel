@@ -11,8 +11,8 @@ public class MarketpulseSentinelApplication {
     public static void main(String[] args) {
 
         SpringApplication.run(
-                MarketpulseSentinelApplication.class,
-                args
+            MarketpulseSentinelApplication.class,
+            args
         );
     }
 }

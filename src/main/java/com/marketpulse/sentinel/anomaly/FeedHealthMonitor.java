@@ -9,14 +9,13 @@ public class FeedHealthMonitor {
     private final int warningLimit;
     private final int recoveryLimit;
 
-    private final Map<String, HealthState> states =
-        new ConcurrentHashMap<>();
+    private final Map<String, HealthState> states = new ConcurrentHashMap<>();
 
     private record HealthState(
-        FeedHealth health,
-        int consecutiveWarnings,
-        int consecutiveNormal
-    ) {}
+            FeedHealth health,
+            int consecutiveWarnings,
+            int consecutiveNormal) {
+    }
 
     public FeedHealthMonitor(
             int warningLimit,
@@ -24,8 +23,7 @@ public class FeedHealthMonitor {
 
         if (warningLimit <= 0 || recoveryLimit <= 0) {
             throw new IllegalArgumentException(
-                "Limits must be positive"
-            );
+                    "Limits must be positive");
         }
 
         this.warningLimit = warningLimit;
@@ -37,82 +35,86 @@ public class FeedHealthMonitor {
             List<MarketAnomaly> anomalies) {
 
         HealthState updated = states.compute(
-            symbol,
-            (key, previous) -> {
+                symbol,
+                (key, previous) -> {
 
-                if (previous == null) {
-                    previous = new HealthState(
-                        FeedHealth.HEALTHY, 0, 0
-                    );
-                }
+                    if (previous == null) {
+                        previous = new HealthState(
+                                FeedHealth.HEALTHY, 0, 0);
+                    }
 
-                boolean critical = anomalies.stream()
-                    .anyMatch(anomaly ->
-                        anomaly.severity()
-                            == AnomalySeverity.CRITICAL
-                    );
+                    boolean critical = anomalies.stream()
+                            .anyMatch(anomaly -> anomaly.severity() == AnomalySeverity.CRITICAL);
 
-                boolean warning = anomalies.stream()
-                    .anyMatch(anomaly ->
-                        anomaly.severity()
-                            == AnomalySeverity.WARNING
-                    );
+                    boolean warning = anomalies.stream()
+                            .anyMatch(anomaly -> anomaly.severity() == AnomalySeverity.WARNING);
 
-                if (critical) {
+                    if (critical) {
 
-                    return new HealthState(
-                        FeedHealth.CRITICAL,
-                        warningLimit,
-                        0
-                    );
-                }
+                        return new HealthState(
+                                FeedHealth.CRITICAL,
+                                warningLimit,
+                                0);
+                    }
 
-                if (warning) {
+                    if (warning) {
 
-                    int warnings = Math.min(
-                        warningLimit,
-                        previous.consecutiveWarnings() + 1L
-                    ) == warningLimit
-                        ? warningLimit
-                        : previous.consecutiveWarnings() + 1;
+                        int warnings = Math.min(
+                                warningLimit,
+                                previous.consecutiveWarnings() + 1L) == warningLimit
+                                        ? warningLimit
+                                        : previous.consecutiveWarnings() + 1;
 
-                    FeedHealth health =
-                        warnings >= warningLimit
-                        || previous.health() == FeedHealth.CRITICAL
-                            ? FeedHealth.CRITICAL
-                            : FeedHealth.DEGRADED;
+                        FeedHealth health = warnings >= warningLimit
+                                || previous.health() == FeedHealth.CRITICAL
+                                        ? FeedHealth.CRITICAL
+                                        : FeedHealth.DEGRADED;
 
-                    return new HealthState(
-                        health, warnings, 0
-                    );
-                }
+                        return new HealthState(
+                                health, warnings, 0);
+                    }
 
-                if (previous.health() == FeedHealth.HEALTHY) {
+                    if (previous.health() == FeedHealth.HEALTHY) {
 
-                    return new HealthState(
-                        FeedHealth.HEALTHY, 0, 0
-                    );
-                }
+                        return new HealthState(
+                                FeedHealth.HEALTHY, 0, 0);
+                    }
 
-                int normal =
-                    previous.consecutiveNormal() + 1;
+                    int normal = previous.consecutiveNormal() + 1;
 
-                if (normal >= recoveryLimit) {
+                    if (normal >= recoveryLimit) {
+
+                        return new HealthState(
+                                FeedHealth.HEALTHY, 0, 0);
+                    }
 
                     return new HealthState(
-                        FeedHealth.HEALTHY, 0, 0
-                    );
-                }
-
-                return new HealthState(
-                    FeedHealth.RECOVERING,
-                    0,
-                    normal
-                );
-            }
-        );
+                            FeedHealth.RECOVERING,
+                            0,
+                            normal);
+                });
 
         return updated.health();
+    }
+
+    public void markConnecting(String symbol) {
+
+        states.put(
+                symbol,
+                new HealthState(
+                        FeedHealth.RECOVERING,
+                        0,
+                        0));
+    }
+
+    public void markDisconnected(String symbol) {
+
+        states.put(
+                symbol,
+                new HealthState(
+                        FeedHealth.CRITICAL,
+                        warningLimit,
+                        0));
     }
 
     public FeedHealth getHealth(String symbol) {
@@ -120,7 +122,7 @@ public class FeedHealthMonitor {
         HealthState state = states.get(symbol);
 
         return state == null
-            ? FeedHealth.HEALTHY
-            : state.health();
+                ? FeedHealth.HEALTHY
+                : state.health();
     }
 }

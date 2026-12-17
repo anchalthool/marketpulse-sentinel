@@ -122,6 +122,7 @@ public class MarketDataRuntime {
                     metrics,
                     staleFeedDetector,
                     symbols);
+            client.setHealthMonitor(healthMonitor);
 
             TradeRepository repository = tradeRepositoryProvider.getObject();
 

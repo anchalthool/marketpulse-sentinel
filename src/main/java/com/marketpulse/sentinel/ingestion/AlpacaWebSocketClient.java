@@ -18,6 +18,7 @@ import java.time.Instant;
 import com.marketpulse.sentinel.processing.PartitionedEventQueue;
 import com.marketpulse.sentinel.metrics.MarketMetrics;
 import com.marketpulse.sentinel.anomaly.StaleFeedDetector;
+import com.marketpulse.sentinel.anomaly.FeedHealthMonitor;
 
 public class AlpacaWebSocketClient {
 
@@ -33,6 +34,7 @@ public class AlpacaWebSocketClient {
     private final AlpacaTradeParser tradeParser = new AlpacaTradeParser();
     private final MarketMetrics metrics;
     private final StaleFeedDetector staleFeedDetector;
+    private FeedHealthMonitor healthMonitor;
 
     public AlpacaWebSocketClient(
             PartitionedEventQueue queue,
@@ -59,6 +61,7 @@ public class AlpacaWebSocketClient {
     }
 
     public WebSocket connect() {
+        markConnecting();
         return httpClient.newWebSocketBuilder()
                 .buildAsync(
                         URI.create(URL),
@@ -100,8 +103,14 @@ public class AlpacaWebSocketClient {
                             }
 
                             @Override
-                            public void onError(WebSocket webSocket, Throwable error) {
-                                System.err.println("Connection error: " + error.getMessage());
+                            public void onError(
+                                    WebSocket webSocket,
+                                    Throwable error) {
+
+                                markDisconnected();
+
+                                System.err.println(
+                                        "Connection error: " + error.getMessage());
                             }
 
                             @Override
@@ -109,6 +118,7 @@ public class AlpacaWebSocketClient {
                                     WebSocket webSocket,
                                     int statusCode,
                                     String reason) {
+                                markDisconnected();
                                 System.out.println("Connection closed: " + statusCode);
 
                                 return CompletableFuture.completedFuture(null);
@@ -131,6 +141,28 @@ public class AlpacaWebSocketClient {
                 Map.of(
                         "action", "subscribe",
                         "trades", symbols));
+    }
+
+    public void setHealthMonitor(
+            FeedHealthMonitor healthMonitor) {
+
+        this.healthMonitor = Objects.requireNonNull(healthMonitor);
+    }
+
+    private void markConnecting() {
+
+        if (healthMonitor != null) {
+            symbols.forEach(
+                    healthMonitor::markConnecting);
+        }
+    }
+
+    private void markDisconnected() {
+
+        if (healthMonitor != null) {
+            symbols.forEach(
+                    healthMonitor::markDisconnected);
+        }
     }
 
     private void handleMessage(
@@ -184,8 +216,15 @@ public class AlpacaWebSocketClient {
                     }
                 }
 
-                case "error" ->
-                    System.err.println("Alpaca error: " + event);
+                case "error" -> {
+
+                    markDisconnected();
+
+                    System.err.println(
+                            "Alpaca error: " + event);
+
+                    webSocket.abort();
+                }
 
                 default ->
                     System.out.println("Other event: " + event);

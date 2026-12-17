@@ -26,6 +26,7 @@ services:
 
   app:
     image: marketpulse-sentinel:1.0
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -43,7 +44,7 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       ALPACA_API_KEY: ${ALPACA_API_KEY}
-      ALPACA_SECRET_KEY: ${ALPACA_SECRET_KEY}
+      ALPACA_API_SECRET: ${ALPACA_API_SECRET}
       JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=25.0 -XX:MaxRAMPercentage=60.0"
 
     ports:
@@ -55,6 +56,26 @@ services:
 
     networks:
       - marketpulse-network
+
+  frontend:
+    image: marketpulse-frontend:1.0
+
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    container_name: marketpulse-frontend
+
+    ports:
+      - "127.0.0.1:3000:80"
+
+    depends_on:
+      - app
+
+    networks:
+      - marketpulse-network
+
+    restart: unless-stopped
 
 volumes:
   postgres_data:
